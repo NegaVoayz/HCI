@@ -40,7 +40,7 @@ flowchart LR
     M <--> P
 ```
 
-> 图 1-1（重绘）：Agent 的 Memory、Tools、Planning、Action 四类组件及关系。重绘自 `lectures/images/lec01/s27-1.jpg`。
+> 图 1-1（重绘）：Agent 的 Memory、Tools、Planning、Action 四类组件及关系。
 
 ---
 
@@ -59,7 +59,7 @@ flowchart LR
     H -->|接受、拒绝或修正| S
 ```
 
-> 图 2-1（重绘）：人机协同的多阶段 Agent。重绘自 `lectures/images/lec02/s05-1.jpg`。
+> 图 2-1（重绘）：人机协同的多阶段 Agent。
 
 多阶段系统通常包括：
 
@@ -122,7 +122,7 @@ sequenceDiagram
     M-->>U: 生成最终回答
 ```
 
-> 图 4-1（重绘）：Function Calling 五步流程。重绘自 `lectures/images/lec03/s04-1.jpg`。
+> 图 4-1（重绘）：Function Calling 五步流程。
 
 ---
 
@@ -182,7 +182,7 @@ flowchart LR
     end
 ```
 
-> 图 5-1（重绘）：串行、并行与 PTC 的控制流差异。重绘自 `lectures/images/lec03/s05-1.jpg`。
+> 图 5-1（重绘）：串行、并行与 PTC 的控制流差异。
 
 ---
 
@@ -255,7 +255,7 @@ flowchart LR
     G --- U
 ```
 
-> 图 7-1（重绘）：DATA → INTELLIGENCE → UX → VALUE，治理贯穿全程。重绘自 `lectures/images/lec01/s42-1.jpg`。
+> 图 7-1（重绘）：DATA → INTELLIGENCE → UX → VALUE，治理贯穿全程。
 
 ---
 
@@ -342,13 +342,6 @@ flowchart LR
 - 可解释性：解释是否帮助；
 - 相关性：结果是否有用；
 - 可靠性：系统是否稳定。
-
----
-
-## 来源
-
-- 核心信源：`Lec01-zdjiang-2026-v1.pptx` 第 21–48 页；`Lec02- zdjiang-2026 - v1.pptx` 第 3–7 页；`Lec03- zdjiang-2026-v1(1).pptx` 第 2–16 页；`Lecture8- Heuristic Evaluation-2026-v1.pptx` 第 44–57 页。
-- 辅助摘要：Lec01、Lec02、Lec03、Lec08 对应 Markdown。
 
 ---
 
