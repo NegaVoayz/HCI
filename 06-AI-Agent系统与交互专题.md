@@ -310,7 +310,7 @@ flowchart LR
 
 ### 9.2 基准
 
-评估的对象是**完整 Agent 系统**（模型 + scaffold + 工具 + 执行预算），不能把裸模型与 Agent 并列为评估对象。
+评估的对象是**完整 Agent 系统**（模型 + scaffold + 工具 + 执行预算）。
 
 基准由任务与指标组成，可覆盖：通用 Agent、专用 Agent、Prompt、RAG、工具与具身动作。
 
@@ -354,7 +354,7 @@ flowchart LR
 **三种 evaluator 设计**
 
 - **Programmatic checks**：检查输出或环境状态（单元测试、数据库查询）；有效性取决于 checker 的覆盖范围。
-- **LLM judges**：按 rubric 评输出或轨迹；灵活，但**必须用参考标签校准**，并报告一致性与误差。
+- **LLM judges**：按 rubric 评估；需校准并报告一致性。
 - **Human assessment**：提供专家解释与参考标签，同样需要清晰 rubric 与评分者一致性。
 
 **Agent 评估的常见指标**：task success rate、重复运行一致性（passᵏ）、cost per success、latency 与 steps、rubric-based partial credit。
@@ -407,7 +407,7 @@ flowchart LR
 5. **资源约束（resource constraints）**：成本、延迟、工具使用影响实用价值；
 6. **安全与滥用（safety and misuse）**：既要达成目标，又要遵守授权与安全约束。
 
-严格评估必须写明：任务分布、环境、agent 配置、grader、资源预算。
+评估写明：任务、环境、Agent 配置、grader、预算。
 
 **评估的五个组件**：Task suite（目标与初始状态）、Environment（Web、OS、repo、API）、Agent system（model、scaffold、tools）、Trajectory（动作与观察）、Evaluator（规则、模型、人）。
 
@@ -475,7 +475,7 @@ $$\text{pass@}k = 1-(1-p)^k \qquad \text{pass}^k = p^k$$
 
 **LLM-as-a-Judge 五要素**：Criteria（标准）、Input、Output、Reference（可选）、Judge execution → Score + explanation。
 
-**写 evaluator 的原则**：先用代表性案例 pilot；要求简短证据；选有意义的 scale；处理证据不足；分离评估标准；在 held-out 集上测 judge–human 一致性。冗长的解释不等于判断正确。
+**写 evaluator 的原则**：先用代表性案例 pilot；要求简短证据；选有意义的 scale；处理证据不足；分离评估标准；在 held-out 集上测 judge–human 一致性。
 
 **已知偏差**：self-preference（Panickssery et al. 2024，模型偏好自己的输出）；position 与 verbosity 偏差（Zheng et al. 2023，MT-Bench / Chatbot Arena）；G-Eval（Liu et al. 2023）。共五类失败模式：Position / Verbosity / Self-preference / Score compression / Instruction interference。控制：位置敏感时做 **A–B 与 B–A 双向测试**；不要对类别型判决取数值平均。
 
@@ -521,7 +521,7 @@ $$\kappa = \frac{p_o-p_e}{1-p_e}$$
 
 ### 9.11 受控比较与常见陷阱
 
-受控比较：固定数据集快照、版本化 evaluator、选 reviewed baseline、检查配对案例；**“Missing results are not evidence of success”**——缺结果不能当作成功；均值差为正 ≠ 统计显著。
+受控比较：固定数据集快照、版本化 evaluator、选 reviewed baseline、检查配对案例；均值差为正不代表统计显著。
 
 **六条严格评估设计原则**：匹配环境与声明；验证 grader；评估先验暴露；指定完整系统；报告不确定性与资源；发布可复现的 artifacts（AI Agents That Matter）。
 
