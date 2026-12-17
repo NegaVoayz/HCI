@@ -28,7 +28,12 @@
 | Planning | 分解、反思与调整 | 子目标、思维链、自我批判 |
 | Action | 执行并改变状态 | 发请求、写文件、调用 API |
 
-记忆支持规划，工具支持行动。Agent 的完整系统可概括为 **Model + Harness**：模型负责智能，Harness 负责运行时、工具、权限、记忆、编排、可观测与评估。
+记忆支持规划，工具支持行动。Agent 的完整系统可概括为 **Model + Harness**：模型负责智能，Harness 负责运行时、工具、权限、记忆、编排、可观测与评估。Harness 组装上下文、执行工具调用、把结果回填给模型，并**决定何时停止**（decides when to stop）。
+
+两个相关概念：
+
+- **Scaffold（脚手架）**：管理 prompt、记忆、工具访问、规划与重试的周边代码。模型不变、只改 scaffold，测得的性能也会变——所以评估的是**完整系统**（模型 + scaffold + 工具 + 预算），不是裸模型。
+- **Agentic workflow**：不是对 prompt 给出一次性回答，而是能规划多步流程、迭代执行，并通过反思（reflection）与工具使用改进输出。
 
 ```mermaid
 flowchart LR
@@ -305,19 +310,54 @@ flowchart LR
 
 ### 9.2 基准
 
-基准由任务与指标组成，可覆盖：
+评估的对象是**完整 Agent 系统**（模型 + scaffold + 工具 + 执行预算），不能把裸模型与 Agent 并列为评估对象。
 
-- LLM；
-- 通用 Agent；
-- 专用 Agent；
-- Prompt、RAG、工具与具身动作。
+基准由任务与指标组成，可覆盖：通用 Agent、专用 Agent、Prompt、RAG、工具与具身动作。
+
+**环境家族与代表基准**
+
+| 环境家族 | 代表基准 | 交互方式 | 典型评分 |
+| :--- | :--- | :--- | :--- |
+| 固定问题集 | GAIA、HLE、AssistantBench | 可能使用工具与浏览 | 答案检查或模型裁判 |
+| 工具与 API | ToolBench、BFCL、AppWorld | 函数调用或代码执行 | 调用匹配、执行、状态检查 |
+| 浏览器 | WebArena、WorkArena、WebVoyager | 自托管站点或真实网页 | 状态检查或视觉/模型裁判 |
+| 桌面与移动 | OSWorld、AndroidWorld、OSWorld 2.0 | 截图、无障碍树、动作 | 应用与设备状态检查 |
+| 职场与科研 | TheAgentCompany、MLE-bench、PaperBench、RE-Bench | 多工具长任务 | 测试、rubric、专家比较 |
+
+**早期基准的人机差距**（原始论文结果）：WebArena：agent 14.41% vs 人 78.24%（812 个任务、自托管网站）；OSWorld：agent 12.24% vs 人 72.36%（369 个任务）；GAIA：≈15% vs ≈92%。不同基准的任务集、grader 与人类研究不同，**不能按原始成功率直接排名**。
+
+**代表性基准的要点**
+
+- **WebArena**：812 个任务，自托管网站（购物、论坛、代码托管、内容管理）；functional evaluator 检查输出与环境状态。相关：VisualWebArena、WorkArena、WebVoyager、AssistantBench、SafeArena。
+- **OSWorld**：369 个真实计算机任务，人 72.36% vs 最佳 agent 12.24%；感知—动作误差会跨步传播；强调环境重置与动作预算。AndroidWorld：116 任务 / 20 个 app。
+- **SWE-bench**：2,294 个 GitHub issue / 12 个 Python 仓库；判分看 **FAIL_TO_PASS**（修复后必须通过）与 **PASS_TO_PASS**（必须保持通过）；Claude 2 1.96%；SWE-agent 研究 agent–computer interface。SWE-bench Verified：500 个人工验证题；SWE-bench Pro：1,865 题 / 41 repos；Terminal-Bench。
+- **MLE-bench**：75 个 Kaggle 赛题，o1-preview + AIDE 16.9%，pass@8 34.1%；**PaperBench**：20 篇 ICML 2024 论文、8,316 条 rubric item，21.0%（rubric 完成度，不是完全复现率）。分母不同，不可直接比较。
+- **METR 50% time horizon**：达到 50% 成功率时对应的人类任务时长（**不是** agent 的运行时间），约每 7 个月翻倍；170 个任务；Claude 3.7 Sonnet ≈50 分钟。
+- **TheAgentCompany**：175 个任务，OpenHands scaffold；有部分得分（partial credit）；cost per completed task 要把失败成本算进去。
+- **τ-bench / τ²-bench**：retail、airline 客服；模拟用户对话 + 工具改共享数据库，检查最终状态，用 passᵏ；τ²-bench 是 dual control：agent 和用户都能改环境（含 telecom）。**控制权归属**是关键区别。
+- **BrowseComp**：1,266 题，短答案、难定位，AI grader 判语义等价；GPT-4o+browsing 1.9%、o1 9.9%、Deep Research 51.5%。
+- **Online-Mind2Web**：300 个任务 / 136 个网站。
+
+**基准有效性会随时间退化**：Initial release → Performance growth → Validity review → Benchmark revision。四种质疑：saturation（饱和）、contamination（污染）、任务模糊、grader 错误。
 
 ### 9.3 评估方式
+
+传统 HCI 的四种方式：
 
 - **分析式评估**：无用户参与，可用 LLM 裁判；
 - **真实用户测试**：目标用户完成真实任务；
 - **专家评估**：启发式评估与走查；
 - **受控可用性研究**：成本较高但证据更强。
+
+针对 Agent 评估，课件给出两套术语：Agent Evaluation 的**三种 evaluator 设计**（programmatic checks / LLM judges / human assessment），以及 Langfuse 的**六种打分流程**（见 9.11）。
+
+**三种 evaluator 设计**
+
+- **Programmatic checks**：检查输出或环境状态（单元测试、数据库查询）；有效性取决于 checker 的覆盖范围。
+- **LLM judges**：按 rubric 评输出或轨迹；灵活，但**必须用参考标签校准**，并报告一致性与误差。
+- **Human assessment**：提供专家解释与参考标签，同样需要清晰 rubric 与评分者一致性。
+
+**Agent 评估的常见指标**：task success rate、重复运行一致性（passᵏ）、cost per success、latency 与 steps、rubric-based partial credit。
 
 ### 9.4 指标
 
@@ -331,7 +371,20 @@ flowchart LR
 - 满意度；
 - 信任校准；
 - 可解释性；
-- 相关性。
+- 相关性；
+- 重复试验一致性（passᵏ）；
+- 每次成功成本（cost per success）、步数（steps）、延迟；
+- 部分得分（partial credit）。
+
+按决策给指标分组（避免不透明的 1–10 总分）：
+
+| 类别 | 例子 |
+| :--- | :--- |
+| Goal（目标） | 任务完成、正确性、满意度 |
+| Risk（风险） | 隐私、有害输出、违反策略 |
+| Operational（运行） | 延迟、成本、工具成功率、重复循环 |
+
+课件把 “不报告资源” 列为常见陷阱：预算不等的比较会混淆增益，须报告 cost、steps、latency、limits。
 
 ### 9.5 原型与评估结合
 
@@ -342,6 +395,162 @@ flowchart LR
 - 可解释性：解释是否帮助；
 - 相关性：结果是否有用；
 - 可靠性：系统是否稳定。
+
+### 9.6 Agent 评估的挑战与组成
+
+**六大挑战**：
+
+1. **长任务链（long task horizons）**：错误会跨多个动作传播，失败分析要定位进度在哪里断裂；
+2. **随机性（stochastic behavior）**：模型采样与环境变化，必须重复试验；
+3. **结果验证（outcome verification）**：transcript 看似成功，环境状态仍可能不正确；
+4. **评估器误差（evaluator error）**：自动裁判与人工评分者会不一致或标准不一致；
+5. **资源约束（resource constraints）**：成本、延迟、工具使用影响实用价值；
+6. **安全与滥用（safety and misuse）**：既要达成目标，又要遵守授权与安全约束。
+
+严格评估必须写明：任务分布、环境、agent 配置、grader、资源预算。
+
+**评估的五个组件**：Task suite（目标与初始状态）、Environment（Web、OS、repo、API）、Agent system（model、scaffold、tools）、Trajectory（动作与观察）、Evaluator（规则、模型、人）。
+
+三种 evaluator 设计见 9.3；常用指标：task success rate、passᵏ、cost per success、latency 与 steps、rubric-based partial credit。
+
+### 9.7 重复试验：pass@k 与 passᵏ
+
+设某任务一次试验的成功概率为 $p$，独立同分布地试 $k$ 次：
+
+$$\text{pass@}k = 1-(1-p)^k \qquad \text{pass}^k = p^k$$
+
+- **pass@k**：$k$ 次里**至少一次成功**的概率（给多次机会）；
+- **passᵏ**：$k$ 次**全部成功**的概率（重复执行时的一致性）。
+
+例：$p=0.8$ 时，pass¹ = 80%，pass⁴ = $0.8^4$ = **40.96%**。
+
+注意：基准的 passᵏ 是个任务 $p_i^k$ 的**平均**，不是“平均成功率的 k 次方”。$n$ 次试验中成功 $c$ 次时，估计量为 passᵏ = C(c,k)/C(n,k)，pass@k = 1 − C(n−c,k)/C(n,k)。报告须写明 $k$、每任务试验次数、每次预算与不确定性。
+
+### 9.8 可观测性：Trace、Observation 与 Score
+
+**Agent 改变了工程问题**——三个新挑战：
+
+1. **失败藏在 trace 中段**：错误的工具、错误的文档或死循环，仍可能给出貌似合理的最终答案；
+2. **Agent 自主决定花费**：要按 trace / user / model 实时跟踪成本；
+3. **Agent 运行很久**：trace 可达数千到数十万条 observation。
+
+数据：72% 的企业已在生产环境运行 agentic AI，60% 缺乏正式的可观测实践。
+
+**Langfuse 数据模型**：
+
+| 概念 | 含义 |
+| :--- | :--- |
+| Trace | 根单元：一次请求或一次 agent 运行（含 user、session、tags、environment、metadata） |
+| Observation | 带类型的嵌套步骤（含 input/output、延迟、token 用量、成本） |
+| Score | 附在 trace、observation、session 或 dataset run 上的质量信号 |
+| Session / User | 分组多轮对话、按最终用户归因 |
+| Evaluator / Dataset / Experiment | 评分规则、评测数据集、一次受控实验 |
+
+**10 种 Observation 类型**：
+
+| 类别 | 类型 | 含义 |
+| :--- | :--- | :--- |
+| 执行 / 结构 | AGENT | 自主目标驱动单元：ReAct 循环、planner–executor、supervisor 与子 agent 编排 |
+| | CHAIN | 固定步骤序列，如 retrieve → rerank → generate |
+| | SPAN | 通用计时操作 |
+| | EVENT | 没有时长的时间点事件（缓存命中、webhook） |
+| 模型 / 数据 | GENERATION | LLM 调用，含用量与成本 |
+| | RETRIEVER | RAG 检索步骤 |
+| | TOOL | 函数 / 工具调用 |
+| | EMBEDDING | 嵌入调用 |
+| 质量 / 安全 | EVALUATOR | 产生 score 的评估执行（LLM-as-a-Judge） |
+| | GUARDRAIL | 安全 / 策略检查：PII 脱敏、内容审核、prompt 注入检测、输出 schema 校验 |
+
+**Score 的数据模型**：
+
+- 字段：name、value、dataType、source、configId、目标 ID（traceId / observationId / sessionId / datasetRunId）、comment；
+- **4 种 dataType**：NUMERIC、CATEGORICAL、BOOLEAN（SDK 用 0/1）、TEXT（1–500 字符，不参与数值分析）；
+- **3 种 source**：API、EVAL、ANNOTATION；
+- Score Config：name + dataType、minValue/maxValue、categories（如 Pass→1、Fail→0、Uncertain→−1）、description；Uncertain 是显式类别而不是缺失；保留 config 版本；
+- Score Analytics：分布 / 直方图、双分数热图、Pearson / Spearman、MAE / RMSE、Cohen's κ、per-class F1。
+
+**Trace ≠ Evaluation**：只有被 instrumented 才有 trace；trace 本身不是评估，dashboard 也不是 grader 有效性的证据。
+
+### 9.9 LLM-as-a-Judge 与校准
+
+**LLM-as-a-Judge 五要素**：Criteria（标准）、Input、Output、Reference（可选）、Judge execution → Score + explanation。
+
+**写 evaluator 的原则**：先用代表性案例 pilot；要求简短证据；选有意义的 scale；处理证据不足；分离评估标准；在 held-out 集上测 judge–human 一致性。冗长的解释不等于判断正确。
+
+**已知偏差**：self-preference（Panickssery et al. 2024，模型偏好自己的输出）；position 与 verbosity 偏差（Zheng et al. 2023，MT-Bench / Chatbot Arena）；G-Eval（Liu et al. 2023）。共五类失败模式：Position / Verbosity / Self-preference / Score compression / Instruction interference。控制：位置敏感时做 **A–B 与 B–A 双向测试**；不要对类别型判决取数值平均。
+
+**评估器与人工标签的一致性**：
+
+$$\kappa = \frac{p_o-p_e}{1-p_e}$$
+
+其中 $p_o$ 是观察一致率，$p_e$ 是随机期望一致率。相关 ≠ 一致：打分 [1,2,3] 与 [2,3,4] 完全正相关，但每项差 1 分；$p_e=1$ 时 κ 无定义。
+
+其他数字：WebVoyager 的 GPT-4V 裁判与人工 85.3% 一致；AgentRewardBench 有 1,302 条专家标注轨迹。
+
+### 9.10 六种打分流程与评估工作流
+
+| 方法 | 谁来产生 | 典型用途 | 主要成本 |
+| :--- | :--- | :--- | :--- |
+| UI / API | 评审者或外部系统 | 抽查 spot checks | 人工时间 |
+| Annotation queues | 被指派的评审者 | reference labels | 人工时间、校准 |
+| User feedback | 终端用户 | 满意度 | 选择偏差、含义模糊 |
+| Code evaluators | Python / TS 代码 | exact match、JSON validity、regex、引用 ID 存在、工具调用检查 | 沙箱算力 |
+| Decision models | 类型化问题 | 分类 / 有序评分 | token 与延迟 |
+| LLM-as-a-Judge | 书面 rubric | 语义 / 开放标准 | token 与延迟 |
+
+- **Code evaluator 的运行限制**：仅标准库、无网络、**2 秒**、**256 KB**；
+- **Decision models**：Choice（分类）/ Score（期望等级 0–L−1）/ Yes-no（P(true)∈[0,1]）；可配 1–50 问、2–255 选项、2–10 等级；输出不自动校准；
+- **User feedback**：显式 vs 隐式（copy / edit / retry / abandon 是上下文相关的代理）；风险：选择偏差、重复提交、含义模糊。
+
+**Offline 实验 vs Online 评估**：
+
+| | Offline（实验） | Online（在线评估） |
+| :--- | :--- | :--- |
+| 数据 | 精选输入 + 可选 reference | 生产观察 + 用户反馈 |
+| 问题 | 变更相对 baseline 好不好 | 哪里成功、哪里失败 |
+| 评分 | item-level + run-level | 规则触发 + 人工复核 |
+| 工具 | datasets / experiments / CI | tracing / Score Analytics / dashboards |
+
+两者都用 Score；要可比，criteria、evaluator 与数据群体必须对齐。offline / online 指**数据来源**，不是 judge 是否联网。
+
+**闭环**：OBSERVE → EVALUATE → IMPROVE；“生产中的失败变成数据集条目，实验验证修复后再上线，在线评估确认”。
+
+4 步工程闭环：Build & experiment → Deploy → Trace & monitor → Evaluate & improve。
+
+**九步工作流**：Define metrics → Instrument → Curate cases → Review labels → Build evaluators → Run experiments → Compare and gate → Deploy carefully → Monitor → 回到第 3 步。
+
+### 9.11 受控比较与常见陷阱
+
+受控比较：固定数据集快照、版本化 evaluator、选 reviewed baseline、检查配对案例；**“Missing results are not evidence of success”**——缺结果不能当作成功；均值差为正 ≠ 统计显著。
+
+**六条严格评估设计原则**：匹配环境与声明；验证 grader；评估先验暴露；指定完整系统；报告不确定性与资源；发布可复现的 artifacts（AI Agents That Matter）。
+
+**常见陷阱**：
+
+- Langfuse 六条：Metrics without decisions / Unvalidated judges / Changing score meaning / Coverage gaps / Uncontrolled cost / Online–offline mismatch；
+- Agent Evaluation 五条：Narrow task coverage / Single-trial reporting / Unvalidated judge / Unreported resources / Success-only analysis。
+
+### 9.12 失效分析：MAST 与 Workflows vs. Agents
+
+**MAST 多 Agent 失败分类**：14 种失败模式、3 组，基于 150 条多 agent 轨迹：
+
+1. **Specification & system design**：任务规格违背、角色违背、重复步骤、上下文丢失、未识别停止条件；
+2. **Inter-agent misalignment**：对话重置、错失澄清、任务跑偏、隐瞒信息、忽视输入、推理—行动不一致；
+3. **Task verification**：过早结束、缺失或不完整的验证、错误的验证。
+
+**Workflows vs. Agents**（Anthropic Building Effective Agents, Dec 2024）：workflow 是预定义代码路径协调模型与工具；agent 是动态选择行动与工具。五种模式：Prompt chaining / Routing / Parallelization / Orchestrator–workers / Evaluator–optimizer。“产品内自带的 grader 是系统的一部分；独立的 held-out 评估仍然需要。”
+
+### 9.13 安全评估
+
+- **SafeArena**：250 个有害任务，GPT-4o 完成了其中 34.7%；要区分 refusal / attempted execution / harmful completion；
+- **AgentHarm**：110 个目标 / 11 个类别；
+- **AgentDojo**：Task Utility（TU）与 Attack Success Rate（ASR）；攻击面来自检索文档、邮件、日历、工具响应。低 ASR 可能只是系统普遍拒绝；报告须写明分母、攻击预算与威胁模型。
+
+### 9.14 Langfuse 平台一览
+
+- 开源（MIT）、可自托管、与模型 / 框架无关；OpenTelemetry 原生；2023 年柏林成立，YC W23，2026 年 1 月被 ClickHouse 收购；
+- 四大能力：Observability & Tracing；Evaluations（LLM-as-a-Judge、code evaluators、human annotation、user feedback）；Prompt Management（版本 + labels 灰度）；Datasets & Experiments（CI 回归）；
+- Agent graph view、tool-call analytics、long-trace debugging（10 万+ observation）、100+ 集成。
 
 ---
 
@@ -359,7 +568,20 @@ flowchart LR
 10. **18 条准则如何分组？** 初始、交互中、出错时、长期。
 11. **AI 评估有哪些方式？** 分析式、真实用户、专家、受控研究。
 12. **为什么信任不是越大越好？** 需要校准到系统真实能力。
+13. **pass@k 与 passᵏ 的区别与公式？** $1-(1-p)^k$ 与 $p^k$；$p=0.8$ 时 pass⁴ = 40.96%；基准的 passᵏ 是 $p_i^k$ 的平均。
+14. **Langfuse 的数据模型？** Trace（根）→ Observation（10 种类型）→ Score；Score 有 4 种 dataType、3 种 source。
+15. **10 种 Observation 类型？** AGENT、CHAIN、SPAN、EVENT、GENERATION、RETRIEVER、TOOL、EMBEDDING、EVALUATOR、GUARDRAIL。
+16. **LLM-as-a-Judge 如何校准？** 用人工标签算 Cohen's κ = (pₒ − pₑ)/(1 − pₑ)，做 A–B / B–A 位置测试，警惕 position、verbosity、self-preference 等偏差。
+17. **Agent 评估的六大挑战？** 长任务链、随机性、结果验证、评估器误差、资源约束、安全与滥用。
+18. **Agent 评估的对象是什么？** 完整系统（模型 + scaffold + 工具 + 预算），不是裸模型。
+19. **早期基准的人机差距数字？** WebArena 14.41% vs 78.24%；OSWorld 12.24% vs 72.36%；GAIA ≈15% vs ≈92%。
+20. **SWE-bench 的判分机制？** FAIL_TO_PASS 必须通过 + PASS_TO_PASS 必须保持通过；2,294 题 / 12 个 Python 仓库。
+21. **METR 50% time horizon 是什么？** 50% 成功率时对应的人类任务时长（不是 agent 运行时间），约 7 个月翻倍。
+22. **MAST 的三组失败模式？** Specification & system design；Inter-agent misalignment；Task verification（共 14 种）。
+23. **六种打分流程？** UI/API、Annotation queues、User feedback、Code evaluators、Decision models、LLM-as-a-Judge。
+24. **哪些常见评估陷阱？** Metrics without decisions、Unvalidated judges、Coverage gaps、Single-trial reporting、Unreported resources、Success-only analysis 等。
+25. **AgentDojo 的两个指标？** Task Utility（TU）与 Attack Success Rate（ASR）。
 
 ## 关键词索引
 
-`Agent` `Model + Harness` `Memory` `Tools` `Planning` `Action` `Supervisor` `Worker` `ReAct` `多 Agent` `Assisted AI` `Augmented AI` `Autonomous AI` `Function Calling` `Tool Call` `JSON` `并行调用` `PTC` `沙箱` `运行时` `可观测` `评估` `控制` `信任校准` `可解释性` `伦理` `幻觉` `自动补全` `撤销` `DATA INTELLIGENCE UX VALUE` `18 条交互准则`
+`Agent` `Model + Harness` `Memory` `Tools` `Planning` `Action` `Supervisor` `Worker` `ReAct` `多 Agent` `Assisted AI` `Augmented AI` `Autonomous AI` `Function Calling` `Tool Call` `JSON` `并行调用` `PTC` `沙箱` `运行时` `可观测` `评估` `控制` `信任校准` `可解释性` `伦理` `幻觉` `自动补全` `撤销` `DATA INTELLIGENCE UX VALUE` `18 条交互准则` `scaffold` `Agentic workflow` `pass@k` `passᵏ` `Trace` `Observation` `Score` `AGENT` `GENERATION` `RETRIEVER` `TOOL` `EVALUATOR` `GUARDRAIL` `LLM-as-a-Judge` `Cohen's κ` `WebArena` `OSWorld` `SWE-bench` `METR time horizon` `MAST` `AgentDojo` `TU` `ASR` `MAST` `offline evaluation` `online evaluation` `annotation queue` `code evaluator` `decision model`
